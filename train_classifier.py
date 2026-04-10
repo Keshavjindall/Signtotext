@@ -1,45 +1,80 @@
-# I am using mediapipe as a hand detector and landmark detector and a Random Forest classifier as sign classifier.
-
-
 import pickle
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score
 
-# Load data from the pickle file
-data_dict = pickle.load(open('./data.pickle', 'rb'))
+print("📦 Loading dataset...")
 
-# Extract data and labelsx
-data = np.asarray(data_dict['data'])
-labels = np.asarray(data_dict['labels'])
+# Load dataset
+try:
+    data_dict = pickle.load(open('./data.pickle', 'rb'))
+except Exception as e:
+    print("❌ Error loading data.pickle:", e)
+    exit()
 
-# Flatten the data and ensure landmarks are structured as arrays
-data_flattened = []
-for d in data:
-    flattened_landmarks = np.concatenate([landmark.reshape(-1) for landmark in d])
-    data_flattened.append(flattened_landmarks)
+# Extract data
+data = data_dict.get('data', [])
+labels = data_dict.get('labels', [])
 
-# Convert the flattened data to a numpy array
-data_flattened = np.array(data_flattened)
+# ✅ Safety checks
+if len(data) == 0:
+    print("❌ No data found. Run create_dataset.py first.")
+    exit()
 
-# Split data into training and testing sets
-x_train, x_test, y_train, y_test = train_test_split(data_flattened, labels, test_size=0.2, shuffle=True, stratify=labels)
+if len(data) != len(labels):
+    print("❌ Data and labels size mismatch.")
+    exit()
 
-# Initialize the RandomForestClassifier
-model = RandomForestClassifier()
+print(f"📊 Total samples: {len(data)}")
 
-# Train the model
+# ✅ Convert to numpy (fixed size expected: 42 features)
+try:
+    X = np.asarray(data, dtype=np.float32)
+    y = np.asarray(labels)
+except Exception as e:
+    print("❌ Error converting data to numpy:", e)
+    print("👉 Likely inconsistent feature lengths. Re-run create_dataset.py.")
+    exit()
+
+# Debug shape
+print(f"📐 Feature shape: {X.shape}")
+
+# ✅ Train-test split
+try:
+    x_train, x_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.2,
+        shuffle=True,
+        stratify=y
+    )
+except Exception as e:
+    print("❌ Error during train-test split:", e)
+    exit()
+
+print("🚀 Training model...")
+
+# ✅ Model (you can tweak later)
+model = RandomForestClassifier(
+    n_estimators=100,
+    random_state=42
+)
+
+# Train
 model.fit(x_train, y_train)
 
-# Make predictions
-y_predict = model.predict(x_test)
+# Predict
+y_pred = model.predict(x_test)
 
-# Calculate accuracy
-score = accuracy_score(y_predict, y_test)
+# Accuracy
+score = accuracy_score(y_test, y_pred)
+print(f"✅ Accuracy: {score * 100:.2f}%")
 
-print('{}% of samples were classified correctly!'.format(score * 100))
-
-# Save the trained model
-with open('model.p', 'wb') as f:
-    pickle.dump({'model': model}, f)
+# ✅ Save model
+try:
+    with open('model.p', 'wb') as f:
+        pickle.dump({'model': model}, f)
+    print("💾 Model saved as model.p")
+except Exception as e:
+    print("❌ Error saving model:", e)
